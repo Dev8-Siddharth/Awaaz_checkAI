@@ -3,7 +3,6 @@ import express from "express";
 import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
-import { createServer as createViteServer } from "vite";
 import { WebSocketServer, WebSocket } from "ws";
 import {
   GoogleGenAI,
@@ -15,13 +14,21 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+
+function getConfiguredApiKey(): string | null {
+  const raw = process.env.GEMINI_API_KEY?.trim();
+  if (!raw || raw === "MY_GEMINI_API_KEY") {
+    return null;
+  }
+  return raw;
+}
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = getConfiguredApiKey();
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY is not configured. Please add your API key in Settings > Secrets."
+      "Key not set: GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in your environment or Settings > Secrets to run AI analysis."
     );
   }
   return new GoogleGenAI({
@@ -35,10 +42,10 @@ function getAiClient(): GoogleGenAI {
 }
 
 function getLiveAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = getConfiguredApiKey();
   if (!apiKey) {
     throw new Error(
-      "GEMINI_API_KEY is not configured. Please add your API key in Settings > Secrets."
+      "Key not set: GEMINI_API_KEY is not configured. Set GEMINI_API_KEY in your environment or Settings > Secrets to start a live voice call."
     );
   }
   return new GoogleGenAI({
@@ -334,7 +341,15 @@ Your job:
     }
   });
 
+  app.get("/api/health", (_req, res) => {
+    res.json({
+      ok: true,
+      aiConfigured: Boolean(getConfiguredApiKey()),
+    });
+  });
+
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
